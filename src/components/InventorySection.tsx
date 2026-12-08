@@ -1,5 +1,5 @@
-import React from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { memo } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowUpDown,
   ArrowUpRight,
@@ -51,7 +51,7 @@ const CATEGORIES: (VehicleBodyType | 'All')[] = [
   'Luxury',
 ];
 
-export const InventorySection: React.FC<InventorySectionProps> = ({
+export const InventorySection: React.FC<InventorySectionProps> = memo(({
   cars,
   loading,
   brands,
@@ -239,11 +239,7 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
             </button>
           </div>
         ) : (
-          <motion.div
-            layout
-            className="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8"
-          >
-            <AnimatePresence mode="popLayout">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8">
               {cars.map((car, index) => {
                 const isLeadSpread = index % 4 === 0 && cars.length > 2;
                 const isSaved = savedIds.includes(car.id);
@@ -255,14 +251,9 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
 
                 if (isLeadSpread) {
                   return (
-                    <motion.article
-                      layout
+                    <article
                       key={car.id}
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.96 }}
-                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                      className="md:col-span-12 grid grid-cols-1 lg:grid-cols-12 border border-slate-200 bg-[#F8FAFC] hover:border-[#0B1528]/50 transition-colors group shadow-xs"
+                      className="cv-auto md:col-span-12 grid grid-cols-1 lg:grid-cols-12 border border-slate-200 bg-[#F8FAFC] hover:border-[#0B1528]/50 transition-colors group shadow-xs"
                     >
                       {/* Wide Feature Photograph */}
                       <div
@@ -277,9 +268,12 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
                               : undefined
                           }
                           sizes="(max-width: 1024px) 100vw, 60vw"
+                          width={1280}
+                          height={800}
                           loading="lazy"
+                          decoding="async"
                           alt={`${car.manufacturingYear} ${car.brand} ${car.model}`}
-                          className={`w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-700 ease-out ${car.status === 'Sold' ? 'grayscale-[40%] opacity-85' : ''
+                          className={`w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500 ease-out ${car.status === 'Sold' ? 'grayscale-[40%] opacity-85' : ''
                             }`}
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-black/20" />
@@ -432,20 +426,15 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
                           </div>
                         </div>
                       </div>
-                    </motion.article>
+                    </article>
                   );
                 }
 
                 // Balanced 6-col editorial cards
                 return (
-                  <motion.article
-                    layout
+                  <article
                     key={car.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.96 }}
-                    transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                    className="md:col-span-6 border border-slate-200 bg-white hover:border-[#0B1528]/50 transition-colors flex flex-col justify-between group shadow-xs"
+                    className="cv-auto md:col-span-6 border border-slate-200 bg-white hover:border-[#0B1528]/50 transition-colors flex flex-col justify-between group shadow-xs"
                   >
                     <div>
                       <div
@@ -460,9 +449,12 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
                               : undefined
                           }
                           sizes="(max-width: 768px) 100vw, 50vw"
+                          width={1280}
+                          height={800}
                           loading="lazy"
+                          decoding="async"
                           alt={`${car.manufacturingYear} ${car.brand} ${car.model}`}
-                          className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out ${car.status === 'Sold' ? 'grayscale-[40%] opacity-85' : ''
+                          className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out ${car.status === 'Sold' ? 'grayscale-[40%] opacity-85' : ''
                             }`}
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/20" />
@@ -596,13 +588,12 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
                         </button>
                       </div>
                     </div>
-                  </motion.article>
+                  </article>
                 );
               })}
-            </AnimatePresence>
-          </motion.div>
+          </div>
         )}
       </div>
     </section>
   );
-};
+});

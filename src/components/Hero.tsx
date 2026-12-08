@@ -56,13 +56,55 @@ export const Hero: React.FC<HeroProps> = ({
   const subBlockRef = useRef<HTMLDivElement>(null);
   const filterBarRef = useRef<HTMLDivElement>(null);
 
-  const [pointer, setPointer] = useState({ x: 0, y: 0 });
-  const [scrollProg, setScrollProg] = useState(0);
+  // Refs prevent per-frame React re-renders on mousemove and scroll
+  const pointerRef = useRef({ x: 0, y: 0 });
+  const scrollProgRef = useRef(0);
+  const lastInteractionRef = useRef(
+    typeof performance !== 'undefined' ? performance.now() : 0
+  );
+  const wakeRenderRef = useRef<(() => void) | null>(null);
+  const [heroVisible, setHeroVisible] = useState(true);
+  const [canvasReady, setCanvasReady] = useState(false);
   const [viewMode, setViewMode] = useState<'studio' | '3d'>('studio');
+
+  // Defer 3D WebGL initialization until after intro & first idle frame so initial load stays instant
+  useEffect(() => {
+    if (isMobile || reducedMotion || !introFinished) return;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (win.requestIdleCallback) {
+      const id = win.requestIdleCallback(() => setCanvasReady(true), { timeout: 300 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const t = window.setTimeout(() => setCanvasReady(true), 120);
+    return () => window.clearTimeout(t);
+  }, [isMobile, reducedMotion, introFinished]);
+
+  // Pause 3D canvas frameloop when scrolled past the Hero
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setHeroVisible(entry.isIntersecting);
+        if (entry.isIntersecting) {
+          lastInteractionRef.current = performance.now();
+          wakeRenderRef.current?.();
+        }
+      },
+      { threshold: 0 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Preserve exact entrance & scroll-driven parallax choreography
   useEffect(() => {
     if (reducedMotion || !introFinished) return;
+
+    lastInteractionRef.current = performance.now();
 
     const ctx = gsap.context(() => {
       const lines = headlineRef.current?.querySelectorAll('.hero-line-inner');
@@ -102,7 +144,11 @@ export const Hero: React.FC<HeroProps> = ({
             start: 'top top',
             end: 'bottom top',
             scrub: true,
-            onUpdate: (self) => setScrollProg(self.progress),
+            onUpdate: (self) => {
+              scrollProgRef.current = self.progress;
+              lastInteractionRef.current = performance.now();
+              wakeRenderRef.current?.();
+            },
           },
         });
       }
@@ -113,9 +159,16 @@ export const Hero: React.FC<HeroProps> = ({
 
   const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
     if (isMobile || reducedMotion) return;
-    const nx = (e.clientX / window.innerWidth) * 2 - 1;
-    const ny = (e.clientY / window.innerHeight) * 2 - 1;
-    setPointer({ x: nx, y: ny });
+    pointerRef.current.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointerRef.current.y = (e.clientY / window.innerHeight) * 2 - 1;
+    lastInteractionRef.current = performance.now();
+    wakeRenderRef.current?.();
+  };
+
+  const handleViewModeChange = (mode: 'studio' | '3d') => {
+    lastInteractionRef.current = performance.now();
+    setViewMode(mode);
+    wakeRenderRef.current?.();
   };
 
   return (
@@ -132,22 +185,32 @@ export const Hero: React.FC<HeroProps> = ({
           src="/images/hero-gt.webp"
           srcSet="/images/hero-gt-md.webp 760w, /images/hero-gt.webp 1440w"
           sizes="100vw"
+          width={1440}
+          height={810}
+          fetchPriority="high"
+          decoding="sync"
           alt="Bharat Motors Showroom Studio Vehicle"
-          className={`w-full h-full object-cover object-center scale-[1.04] transition-opacity duration-700 ${viewMode === '3d' && !isMobile ? 'opacity-25' : 'opacity-80'
-            }`}
+          style={{ willChange: 'transform' }}
+          className={`w-full h-full object-cover object-center scale-[1.04] transition-opacity duration-700 ${
+            viewMode === '3d' && !isMobile ? 'opacity-25' : 'opacity-80'
+          }`}
         />
 
-        {!isMobile && !reducedMotion && (
+        {!isMobile && !reducedMotion && canvasReady && (
           <div
-            className={`absolute inset-0 transition-opacity duration-700 ${viewMode === '3d' ? 'opacity-100' : 'opacity-45 mix-blend-screen'
-              }`}
+            className={`absolute inset-0 transition-opacity duration-700 ${
+              viewMode === '3d' ? 'opacity-100' : 'opacity-45 mix-blend-screen'
+            }`}
           >
             <CanvasErrorBoundary>
               <Suspense fallback={null}>
                 <Hero3DCanvas
-                  pointerX={pointer.x}
-                  pointerY={pointer.y}
-                  scrollProgress={scrollProg}
+                  pointerRef={pointerRef}
+                  scrollProgressRef={scrollProgRef}
+                  lastInteractionRef={lastInteractionRef}
+                  wakeRenderRef={wakeRenderRef}
+                  viewMode={viewMode}
+                  active={heroVisible}
                 />
               </Suspense>
             </CanvasErrorBoundary>
@@ -166,24 +229,26 @@ export const Hero: React.FC<HeroProps> = ({
         </div>
 
         {!isMobile && !reducedMotion && (
-          <div className="flex items-center gap-1 p-1 border border-white/15 bg-[#0B1528]/70 backdrop-blur-md">
+          <div className="flex items-center gap-1 p-1 border border-white/15 bg-[#0B1528]/90">
             <button
               type="button"
-              onClick={() => setViewMode('studio')}
-              className={`px-3.5 py-1.5 text-[10px] uppercase tracking-[0.18em] transition-colors cursor-pointer ${viewMode === 'studio'
-                ? 'bg-white text-[#0B1528] font-semibold'
-                : 'text-slate-300 hover:text-white'
-                }`}
+              onClick={() => handleViewModeChange('studio')}
+              className={`px-3.5 py-1.5 text-[10px] uppercase tracking-[0.18em] transition-colors cursor-pointer ${
+                viewMode === 'studio'
+                  ? 'bg-white text-[#0B1528] font-semibold'
+                  : 'text-slate-300 hover:text-white'
+              }`}
             >
               Studio Film
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('3d')}
-              className={`px-3.5 py-1.5 text-[10px] uppercase tracking-[0.18em] transition-colors cursor-pointer ${viewMode === '3d'
-                ? 'bg-white text-[#0B1528] font-semibold'
-                : 'text-slate-300 hover:text-white'
-                }`}
+              onClick={() => handleViewModeChange('3d')}
+              className={`px-3.5 py-1.5 text-[10px] uppercase tracking-[0.18em] transition-colors cursor-pointer ${
+                viewMode === '3d'
+                  ? 'bg-white text-[#0B1528] font-semibold'
+                  : 'text-slate-300 hover:text-white'
+              }`}
             >
               3D Wind-Tunnel
             </button>
@@ -249,7 +314,7 @@ export const Hero: React.FC<HeroProps> = ({
         ref={filterBarRef}
         className="relative z-10 max-w-7xl mx-auto w-full px-5 sm:px-8"
       >
-        <div className="border border-white/15 bg-[#0B1528]/88 backdrop-blur-xl p-3 sm:p-4">
+        <div className="border border-white/15 bg-[#0B1528]/95 p-3 sm:p-4">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 sm:gap-3 items-center">
             <div className="md:col-span-5 relative">
               <Search className="w-4 h-4 text-blue-300 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -257,7 +322,7 @@ export const Hero: React.FC<HeroProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Search marque, model, city (e.g. A45, M5, Ghost, 911)..."
+                placeholder="Search marque, model, city (e.g. Swift, City, Creta, Fortuner)..."
                 aria-label="Search cars by brand or model"
                 className="w-full bg-[#111C33] border border-white/15 focus:border-blue-400 pl-10 pr-4 py-3 text-xs sm:text-sm text-white placeholder:text-slate-400 outline-none"
               />
